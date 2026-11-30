@@ -92,4 +92,39 @@ class ChatTest extends TestCase
             'body' => 'nyusup',
         ])->assertForbidden();
     }
+
+    public function test_staff_can_send_an_image_message(): void
+    {
+        $store = Store::create(['name' => 'Gerai Foto', 'location' => 'Ubud', 'status' => 'Disetujui', 'ownerEmail' => 'foto@example.com']);
+        User::create([
+            'name' => 'Sari', 'email' => 'foto@example.com', 'password' => 'secret1',
+            'role' => 'staff', 'storeId' => (string) $store->id,
+        ]);
+        $token = $this->postJson('/api/dashboard/login', ['email' => 'foto@example.com', 'password' => 'secret1'])
+            ->assertOk()->json('token');
+        $image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+        $this->withToken($token)->postJson('/api/dashboard/chats/'.(string) $store->id.'/messages', [
+            'body' => '',
+            'image' => $image,
+        ])->assertCreated()->assertJsonPath('message.image', $image)->assertJsonPath('message.body', '');
+
+        $this->withToken($token)->getJson('/api/dashboard/chats')
+            ->assertJsonPath('threads.0.lastMessage', '📷 Foto');
+    }
+
+    public function test_empty_or_non_image_message_is_rejected(): void
+    {
+        $store = Store::create(['name' => 'Gerai Kosong', 'location' => 'A', 'status' => 'Disetujui', 'ownerEmail' => 'kosong@example.com']);
+        User::create([
+            'name' => 'Sari', 'email' => 'kosong@example.com', 'password' => 'secret1',
+            'role' => 'staff', 'storeId' => (string) $store->id,
+        ]);
+        $token = $this->postJson('/api/dashboard/login', ['email' => 'kosong@example.com', 'password' => 'secret1'])
+            ->assertOk()->json('token');
+        $url = '/api/dashboard/chats/'.(string) $store->id.'/messages';
+
+        $this->withToken($token)->postJson($url, ['body' => '   '])->assertStatus(400);
+        $this->withToken($token)->postJson($url, ['image' => 'data:text/html;base64,PHNjcmlwdD4='])->assertStatus(400);
+    }
 }

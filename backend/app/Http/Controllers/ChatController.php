@@ -38,7 +38,7 @@ class ChatController extends Controller
             $threads[] = [
                 'storeId' => $sid,
                 'storeName' => $store->name,
-                'lastMessage' => $last ? $last->body : null,
+                'lastMessage' => $last ? ($last->body ?: '📷 Foto') : null,
                 'fromRole' => $last ? $last->fromRole : null,
                 'createdAt' => $last ? $last->createdAt : null,
                 'unread' => $unread,
@@ -84,8 +84,16 @@ class ChatController extends Controller
     {
         $user = $request->user();
         $data = $request->validate([
-            'body' => 'required|string|max:1000',
+            'body' => 'nullable|string|max:1000',
+            // ponytail: gambar disimpan base64 di Mongo; Render free tidak punya disk permanen.
+            // Pindah ke object storage kalau gambar sudah banyak.
+            'image' => ['nullable', 'string', 'max:2000000', 'regex:/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=\r\n]+$/'],
         ]);
+
+        $body = trim((string) ($data['body'] ?? ''));
+        if ($body === '' && empty($data['image'])) {
+            return response()->json(['message' => 'Pesan kosong.'], 400);
+        }
 
         $store = Store::find($storeId);
         if (! $store) {
@@ -99,7 +107,8 @@ class ChatController extends Controller
             'storeId' => (string) $storeId,
             'senderId' => (string) $user->id,
             'fromRole' => $user->role,
-            'body' => trim($data['body']),
+            'body' => $body,
+            'image' => $data['image'] ?? null,
             'read' => false,
             'createdAt' => now()->toISOString(),
         ]);

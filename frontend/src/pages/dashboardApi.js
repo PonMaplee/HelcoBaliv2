@@ -84,7 +84,7 @@ export const api = {
   // chat
   chats: () => request('GET', '/chats'),
   chatMessages: (storeId) => request('GET', `/chats/${storeId}/messages`),
-  sendChat: (storeId, body) => request('POST', `/chats/${storeId}/messages`, { body }),
+  sendChat: (storeId, payload) => request('POST', `/chats/${storeId}/messages`, payload),
   // mutations
   createProduct: (body) => request('POST', '/products', body),
   updateProduct: (id, body) => request('PUT', `/products/${id}`, body),

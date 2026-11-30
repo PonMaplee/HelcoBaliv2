@@ -17,6 +17,7 @@ class ChatMessage extends Model
         'senderId',
         'fromRole',
         'body',
+        'image',
         'read',
         'createdAt',
     ];

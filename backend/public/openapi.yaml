@@ -2137,6 +2137,10 @@ components:
           example: staff
         body:
           type: string
+        image:
+          type: string
+          nullable: true
+          description: Data URL gambar (jpeg/png/webp), null untuk pesan teks.
         read:
           type: boolean
         createdAt:
@@ -2191,11 +2195,15 @@ components:
             $ref: '#/components/schemas/ChatMessage'
     ChatSendRequest:
       type: object
-      required: [body]
+      description: Kirim `body`, `image`, atau keduanya. Body kosong dan image kosong ditolak 422.
       properties:
         body:
           type: string
           maxLength: 1000
+        image:
+          type: string
+          nullable: true
+          description: Data URL `data:image/(jpeg|png|webp);base64,...` maksimal 2 MB.
     ChatSendResponse:
       type: object
       required: [message]
