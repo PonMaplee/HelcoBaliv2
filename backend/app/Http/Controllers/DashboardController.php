@@ -358,7 +358,7 @@ class DashboardController extends Controller
 
         // Uang yang masih ditahan dikembalikan dulu; kalau refund gagal, status jangan diubah.
         if ($req->paymentStatus === 'held') {
-            if (! Midtrans::refund($req->receiptId ?: (string) $req->id, (int) $req->total, 'Pesanan ditolak admin')) {
+            if (! Midtrans::refund($req->paymentOrderId ?: ($req->receiptId ?: (string) $req->id), (int) $req->total, 'Pesanan ditolak admin')) {
                 return response()->json(['message' => 'Refund gagal. Dana masih ditahan, coba lagi.'], 502);
             }
             $req->paymentStatus = 'refunded';

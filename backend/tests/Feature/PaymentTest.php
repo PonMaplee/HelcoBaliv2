@@ -110,6 +110,37 @@ class PaymentTest extends TestCase
         $this->withToken($staffToken)->postJson("/api/dashboard/requests/{$foreign->id}/pay")->assertStatus(403);
     }
 
+    public function test_paying_twice_uses_a_fresh_midtrans_order_id(): void
+    {
+        [$order, $staffToken] = $this->order();
+
+        Http::fake(['app.sandbox.midtrans.com/*' => Http::response([
+            'token' => 'snap-token',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/snap-token',
+        ], 201)]);
+
+        $this->withToken($staffToken)->postJson("/api/dashboard/requests/{$order['id']}/pay")->assertOk();
+        $this->withToken($staffToken)->postJson("/api/dashboard/requests/{$order['id']}/pay")->assertOk();
+
+        $ids = [];
+        Http::assertSent(function ($request) use (&$ids) {
+            if ($request->method() !== 'POST') {
+                return true; // sync ke /status bukan pembuatan transaksi
+            }
+            $ids[] = json_decode($request->body(), true)['transaction_details']['order_id'] ?? null;
+
+            return true;
+        });
+
+        $this->assertCount(2, $ids);
+        $this->assertNotSame($ids[0], $ids[1]);
+        $this->assertStringStartsWith($order['receiptId'].'-', $ids[1]);
+
+        // Webhook memakai order_id Midtrans, bukan receiptId mentah.
+        $this->postJson('/api/payments/notification', $this->payload($ids[1], 'settlement'))->assertOk();
+        $this->assertSame('held', RestockRequest::find($order['id'])->paymentStatus);
+    }
+
     /** @return array{0: array, 1: string, 2: string} */
     private function order(): array
     {
@@ -151,16 +182,24 @@ class PaymentTest extends TestCase
 
     private function notify(string $orderId, string $status, string $transactionId)
     {
+        $payload = $this->payload($orderId, $status);
+        $payload['transaction_id'] = $transactionId;
+
+        return $this->postJson('/api/payments/notification', $payload);
+    }
+
+    private function payload(string $orderId, string $status): array
+    {
         $payload = [
             'order_id' => $orderId,
             'status_code' => '200',
             'gross_amount' => '50000.00',
             'transaction_status' => $status,
-            'transaction_id' => $transactionId,
+            'transaction_id' => 'trx-1',
             'payment_type' => 'qris',
         ];
         $payload['signature_key'] = hash('sha512', $orderId.'200'.'50000.00'.'sig-secret');
 
-        return $this->postJson('/api/payments/notification', $payload);
+        return $payload;
     }
 }

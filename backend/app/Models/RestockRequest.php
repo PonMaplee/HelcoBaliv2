@@ -33,6 +33,7 @@ class RestockRequest extends Model
         'paymentStatus',
         'paymentRef',
         'paymentUrl',
+        'paymentOrderId',
         'paidAt',
     ];
 }

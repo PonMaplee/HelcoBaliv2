@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\RestockRequest;
 use App\Support\Midtrans;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /**
  * Pembayaran pesanan lewat Midtrans Snap.
@@ -41,7 +42,8 @@ class PaymentController extends Controller
 
         $snap = Midtrans::charge(
             (int) $order->total,
-            $order->receiptId ?: (string) $order->id,
+            // Midtrans menolak order_id yang sudah dipakai, termasuk transaksi yang kedaluwarsa.
+            $order->paymentOrderId = ($order->receiptId ?: (string) $order->id).'-'.Str::lower(Str::random(6)),
             (string) config('services.midtrans.finish_url'),
         );
         if (! $snap || empty($snap['redirect_url'])) {
@@ -70,7 +72,8 @@ class PaymentController extends Controller
             return response()->json(['message' => 'Signature tidak valid.'], 403);
         }
 
-        $order = RestockRequest::where('receiptId', $data['order_id'] ?? '')->first();
+        $order = RestockRequest::where('paymentOrderId', $data['order_id'] ?? '')->first()
+            ?? RestockRequest::where('receiptId', $data['order_id'] ?? '')->first();
         if (! $order) {
             return response()->json(['message' => 'Pesanan tidak ditemukan.'], 404);
         }
@@ -85,7 +88,7 @@ class PaymentController extends Controller
 
     private function sync(RestockRequest $order): void
     {
-        $status = Midtrans::status($order->receiptId ?: (string) $order->id);
+        $status = Midtrans::status($order->paymentOrderId ?: ($order->receiptId ?: (string) $order->id));
         if ($status) {
             $this->apply($order, (string) ($status['transaction_status'] ?? ''), $status['transaction_id'] ?? null, $status['payment_type'] ?? null);
         }

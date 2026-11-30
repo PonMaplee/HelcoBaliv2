@@ -1710,6 +1710,10 @@ components:
           type: string
           nullable: true
           description: Midtrans transaction id, filled when the payment settles.
+        paymentOrderId:
+          type: string
+          nullable: true
+          description: Midtrans order id for the latest attempt (unique per retry, since Midtrans rejects reused ids).
         paidAt:
           type: string
           format: date-time
