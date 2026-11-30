@@ -94,6 +94,7 @@ export const api = {
   rejectStore: (id) => request('PATCH', `/stores/${id}/reject`),
   createRow: (body) => request('POST', '/rows', body),
   createRequest: (body) => request('POST', '/requests', body),
+  payRequest: (id) => request('POST', `/requests/${id}/pay`),
   approveRequest: (id, body) => request('POST', `/requests/${id}/approve`, body),
   rejectRequest: (id) => request('POST', `/requests/${id}/reject`),
   shipRequest: (id) => request('POST', `/requests/${id}/ship`),

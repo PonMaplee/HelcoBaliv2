@@ -543,9 +543,9 @@ paths:
       operationId: approveRequest
       summary: Approve a request and start production
       description: |
-        Admin only. The request must exist and have status `Diajukan`, and `expires` must not be in the past.
-        Creates one `Diseduh` production batch per line and sets the request to `Produksi`.
-        404 `Permintaan tidak ditemukan.` 400 `Permintaan tidak valid.` or `Tanggal kedaluwarsa batch belum valid.`
+        Admin only. The request must exist, have status `Diajukan`, `paymentStatus` `held` (paid), and `expires` must not be in the past.
+        Creates one `Diseduh` production batch per line, sets the request to `Produksi`, and releases the hold.
+        404 `Permintaan tidak ditemukan.` 400 `Permintaan tidak valid.`, `Pesanan belum dibayar.`, or `Tanggal kedaluwarsa batch belum valid.`
       parameters:
         - $ref: '#/components/parameters/mongoId'
       requestBody:
@@ -582,8 +582,9 @@ paths:
       operationId: rejectRequest
       summary: Reject a request
       description: |
-        Admin only. Sets status to `Ditolak`. No body.
-        A missing id still returns 200 with the scoped request list.
+        Admin only. Sets status to `Ditolak`.
+        If `paymentStatus` is `held`, the refund API is called first; when Midtrans fails the request stays `held` and 502 is returned.
+        No body. A missing id returns 404.
       parameters:
         - $ref: '#/components/parameters/mongoId'
       responses:
@@ -1081,6 +1082,89 @@ paths:
                 type: string
         '404':
           description: The YAML file is not present on the server.
+
+  /api/dashboard/requests/{id}/pay:
+    post:
+      tags: [Payments]
+      operationId: payRequest
+      summary: Create a Midtrans Snap payment for an order
+      description: |
+        Staff may only pay their own store's order; admin may pay any.
+        `paymentStatus` is the hold state: `unpaid` → `pending` → `held` → `released` | `refunded` | `failed`.
+        Calling again while `pending` asks Midtrans for the current status before creating a new transaction.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: MongoDB request id.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current hold state, plus a Snap redirect URL while `pending`.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [paymentStatus]
+                properties:
+                  paymentStatus:
+                    type: string
+                    enum: [unpaid, pending, held, released, refunded, failed]
+                  redirectUrl:
+                    type: string
+                    nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The order belongs to another store.
+        '404':
+          description: Order not found.
+        '502':
+          description: Midtrans rejected the charge.
+        '503':
+          description: Midtrans keys are not configured.
+
+  /api/payments/notification:
+    post:
+      tags: [Payments]
+      operationId: midtransNotification
+      summary: Midtrans payment webhook
+      security: []
+      description: |
+        Public endpoint. Verifies `SHA512(order_id + status_code + gross_amount + Signature Secret Key)`
+        and that `gross_amount` matches the order total, then moves the hold state.
+        Duplicate notifications are ignored. No JWT is required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, status_code, gross_amount, signature_key]
+              properties:
+                order_id:
+                  type: string
+                status_code:
+                  type: string
+                gross_amount:
+                  type: string
+                transaction_status:
+                  type: string
+                  enum: [pending, settlement, capture, deny, cancel, expire, failure, refund]
+                transaction_id:
+                  type: string
+                signature_key:
+                  type: string
+      responses:
+        '200':
+          description: Notification accepted.
+        '403':
+          description: Invalid signature.
+        '404':
+          description: Order not found.
+        '422':
+          description: Amount does not match the order total.
 
 components:
   securitySchemes:
@@ -1618,6 +1702,18 @@ components:
           type: integer
         method:
           type: string
+        paymentStatus:
+          type: string
+          enum: [unpaid, pending, held, released, refunded, failed]
+          description: Hold state. Admin may only approve an order whose payment is `held`.
+        paymentRef:
+          type: string
+          nullable: true
+          description: Midtrans transaction id, filled when the payment settles.
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
         customer:
           type: string
         receiptId:
@@ -1665,7 +1761,7 @@ components:
             $ref: '#/components/schemas/RestockRequest'
     RestockRequestWrite:
       type: object
-      required: [method, total, lines]
+      required: [total, lines]
       properties:
         customer:
           type: string
@@ -1673,7 +1769,9 @@ components:
           maxLength: 100
         method:
           type: string
-          example: Cash
+          nullable: true
+          default: Online
+          description: Optional. The real channel is filled from Midtrans `payment_type` once paid.
         discount:
           type: integer
           minimum: 0

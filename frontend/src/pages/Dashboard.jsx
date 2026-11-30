@@ -4,9 +4,9 @@ import Chart from 'chart.js/auto';
 import bootstrapStylesheet from 'bootstrap/dist/css/bootstrap.min.css?url';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import {
-  DASH_LANG_KEY, calcPosChange, calcPosTotals,
+  DASH_LANG_KEY, calcPosTotals,
   calcShiftReport, daysUntil, expectedStock, groupBatchesByRequest,
-  newDashboardData, normalizeRequest, normalizeProduct, posCatalog, POS_PAY_METHODS,
+  newDashboardData, normalizeRequest, normalizeProduct, posCatalog,
   POS_SAMPLE_PRODUCTS, PRODUCT_IMAGE_CHOICES, realStockFor, shipmentLines, statusesFor,
   sum, todayISO,
 } from './dashboardModel';
@@ -27,6 +27,13 @@ const NAV = [
 ];
 const emptyFilters = () => ({ search: '', store: 'semua', product: 'semua', status: 'semua', until: '' });
 const plus30 = () => { const d = new Date(); d.setDate(d.getDate() + 30); return todayISO(d); };
+
+// "Uang ditahan" hanya pembukuan: gateway sudah mencairkan ke merchant.
+const PAY_LABELS = {
+  unpaid: 'Belum dibayar', pending: 'Menunggu bayar', held: 'Dana ditahan',
+  released: 'Dana dirilis', refunded: 'Direfund', failed: 'Pembayaran gagal',
+};
+const payLabel = (value) => PAY_LABELS[value] || PAY_LABELS.unpaid;
 
 function EmptyState({ title, detail, action }) {
   return <div className="hb-empty" role="status"><h2 className="h5">{title}</h2><p className="mb-3">{detail}</p>{action}</div>;
@@ -115,8 +122,6 @@ export default function Dashboard() {
   const [cart, setCart] = useState([]);
   const [customer, setCustomer] = useState('');
   const [discountRp, setDiscountRp] = useState('');
-  const [payMethod, setPayMethod] = useState('QRIS');
-  const [received, setReceived] = useState('');
   const [lastReceipt, setLastReceipt] = useState(null);
   const [shiftQty, setShiftQty] = useState({});
   const [shiftCash, setShiftCash] = useState('');
@@ -133,7 +138,7 @@ export default function Dashboard() {
   const currency = new Intl.NumberFormat(locale, { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
   const dateFormat = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const dateLabel = (value) => dateFormat.format(new Date(`${value}T12:00:00`));
-  const money = (value) => currency.format(value || 0).replace(',00', '').replace('.00', '');
+  const money = (value) => currency.format(value || 0);
   const pdesc = (item) => (dlang === 'en' ? (item.descEn || item.descId || '') : (item.descId || item.descEn || ''));
 
   const loadData = useCallback(async () => {
@@ -338,7 +343,6 @@ export default function Dashboard() {
     return { ...line, name: found?.name || 'Produk tidak tersedia', price: found?.price || 0, stock: found?.stock ?? 0 };
   });
   const posTotals = calcPosTotals(cartDetailed, Number(discountRp) || 0);
-  const posChange = calcPosChange(Number(received) || 0, posTotals.total);
 
   function addToPos(product) {
     if (!product || !product.price) { setNotice(t.invalidQty); return; }
@@ -354,17 +358,15 @@ export default function Dashboard() {
     setCart((previous) => nextQty === 0 ? previous.filter((line) => line.productId !== productId) : previous.map((line) => line.productId === productId ? { ...line, qty: nextQty } : line));
   }
   function resetPosTransaction() {
-    setCart([]); setCustomer(''); setDiscountRp(''); setReceived(''); setPayMethod('QRIS');
+    setCart([]); setCustomer(''); setDiscountRp('');
     setNotice(t.newReady);
   }
   async function checkoutPos() {
     if (!cartDetailed.length) { setNotice(t.orderEmpty); return; }
     if (posTotals.total <= 0) { setNotice(t.invalidQty); return; }
-    if (payMethod === 'Tunai' && (received === '' || posChange < 0)) { setNotice(t.moneyShort); return; }
     try {
       const res = await mutate(api.createRequest({
         customer: customer.trim(),
-        method: payMethod,
         discount: Number(discountRp) || 0,
         tax: posTotals.tax,
         total: posTotals.total,
@@ -373,12 +375,13 @@ export default function Dashboard() {
       const request = res.requests[0];
       const receipt = {
         id: request.id, receiptId: request.receiptId, date: request.created, store: storeName(selectedStore),
-        customer: request.customer, method: payMethod, lines: cartDetailed.map((line) => ({ ...line })),
-        ...posTotals, received: payMethod === 'Tunai' ? Number(received) || 0 : posTotals.total,
-        change: payMethod === 'Tunai' ? posChange : 0,
+        customer: request.customer, method: request.method, lines: cartDetailed.map((line) => ({ ...line })),
+        ...posTotals,
       };
       setLastReceipt(receipt);
-      setCart([]); setDiscountRp(''); setReceived('');
+      setCart([]); setDiscountRp('');
+      const payment = await api.payRequest(request.id).catch(() => null);
+      if (payment?.redirectUrl) { window.location.href = payment.redirectUrl; return; }
       openModal('struk', { receipt });
       setNotice(`${t.orderRecorded} Total ${money(receipt.total)}.`);
     } catch (err) { setNotice(err.message); }
@@ -461,6 +464,15 @@ export default function Dashboard() {
     try { await mutate(api.rejectRequest(request.id)); setNotice(t.rejected); }
     catch (err) { setNotice(err.message); }
   }
+  // Bayar = buka halaman Snap. Klik lagi setelah kembali untuk cek status (uang ditahan).
+  async function payOrder(request) {
+    try {
+      const res = await api.payRequest(request.id);
+      if (res.redirectUrl) { window.location.href = res.redirectUrl; return; }
+      if (res.paymentStatus === 'held') { window.location.reload(); return; }
+      setNotice('Pembayaran belum selesai.');
+    } catch (err) { setNotice(err.message); }
+  }
   async function shipRequest(request) {
     try { await mutate(api.shipRequest(request.id)); setNotice(t.updated); }
     catch (err) { setNotice(err.message); }
@@ -494,7 +506,7 @@ export default function Dashboard() {
     return <section><Heading title={t.nav.restok} detail={isAdmin ? 'Pesanan staf yang sudah dibayar. Setujui untuk diproduksi, atau tolak.' : 'Pesanan Anda ke pusat. Pantau status hingga kiriman tiba.'} />{search}
       <div className="hb-request-grid">{shown.map((request) => {
         const lines = requestLines(request);
-        return <article className="hb-panel" key={request.id}><div className="hb-section-heading"><div><h3 className="h6 mb-1">{request.receiptId || request.id.slice(0, 8)}</h3><p className="hb-muted mb-0">{storeName(request.storeId)} · {dateLabel(request.created)}{request.method ? ` · ${request.method}` : ''}{request.customer ? ` · ${request.customer}` : ''}</p></div><Status label={st(request.status)} tone={toneFor(request.status)} /></div>
+        return <article className="hb-panel" key={request.id}><div className="hb-section-heading"><div><h3 className="h6 mb-1">{request.receiptId || request.id.slice(0, 8)}</h3><p className="hb-muted mb-0">{storeName(request.storeId)} · {dateLabel(request.created)}{request.method ? ` · ${request.method}` : ''}{request.customer ? ` · ${request.customer}` : ''} · {payLabel(request.paymentStatus)}</p></div><Status label={st(request.status)} tone={toneFor(request.status)} /></div>
           <ul className="hb-simple-list">{lines.map((line) => <li key={line.productId}><strong>{line.name}</strong><span className="hb-muted">{number.format(line.qty)} × {money(line.price)}</span></li>)}</ul>
           {request.total ? <p className="mb-2"><strong>Total: {money(request.total)}</strong></p> : <p className="mb-2">{number.format(request.quantity)} botol</p>}
           {request.note && <p className="hb-muted">{request.note}</p>}
@@ -502,6 +514,7 @@ export default function Dashboard() {
           {request.received?.length > 0 && <p className="hb-muted">{t.received}: {request.received.map((item) => `${productName(item.productId)}: ${t.readyToSell} ${item.good}, ${t.retur} ${item.retur}`).join(' · ')}</p>}
           <div className="d-flex flex-wrap gap-2">
             {isAdmin && request.status === 'Diajukan' && <><button className="btn hb-btn-gold" onClick={() => openModal('approve', { requestId: request.id, expires: plus30() })}>{t.approveProduce}</button><button className="btn btn-outline-dark" onClick={() => rejectRequest(request)}>{t.reject}</button></>}
+            {!isAdmin && request.status === 'Diajukan' && !['held', 'released', 'refunded'].includes(request.paymentStatus) && <button className="btn hb-btn-gold" onClick={() => payOrder(request)}>Bayar</button>}
             {isAdmin && request.status === 'Produksi' && <span className="hb-muted">{t.inProduction}</span>}
             {!isAdmin && request.status === 'Dikirim' && <button className="btn hb-btn-gold" onClick={() => openModal('receive', { requestId: request.id, lines: shippedOf(request).map((l) => ({ ...l, good: l.qty, retur: 0 })) })}>{t.receive}</button>}
             {['Diterima', 'Ditolak'].includes(request.status) && <span className="hb-muted">Alur selesai</span>}
@@ -646,7 +659,6 @@ export default function Dashboard() {
           <div><dt>{t.tax}</dt><dd>{money(posTotals.tax)}</dd></div>
           <div className="hb-grand"><dt>{t.total}</dt><dd>{money(posTotals.total)}</dd></div>
         </dl>
-        <fieldset className="hb-pay"><legend>{t.payMethod}</legend><div className="hb-pay-options">{POS_PAY_METHODS.map((method) => <label key={method} className={payMethod === method ? 'hb-pay-active' : ''}><input className="form-check-input" type="radio" name="hb-pay" value={method} checked={payMethod === method} onChange={() => setPayMethod(method)} /> {method}</label>)}</div></fieldset>
         <div className="hb-cart-actions"><button className="btn hb-btn-gold" type="button" disabled={!cartDetailed.length} onClick={checkoutPos}>{t.placeOrder}</button><button className="btn btn-outline-dark" type="button" disabled={!lastReceipt} onClick={() => lastReceipt && openModal('struk', { receipt: lastReceipt })}>{t.printReceipt}</button></div>
       </aside>
     </div></section>;

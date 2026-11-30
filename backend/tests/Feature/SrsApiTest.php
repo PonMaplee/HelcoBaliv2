@@ -225,6 +225,9 @@ class SrsApiTest extends TestCase
             'lines' => [['productId' => $productId, 'qty' => 5, 'price' => 10000]],
         ])->assertCreated()->json('requests.0.id');
 
+        // Admin hanya boleh menyetujui pesanan yang dananya sudah ditahan.
+        RestockRequest::find($requestId)->update(['paymentStatus' => 'held']);
+
         $this->withToken($adminToken)->postJson("/api/dashboard/requests/{$requestId}/approve", [
             'expires' => '2099-01-01',
         ])->assertOk();

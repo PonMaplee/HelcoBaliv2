@@ -37,7 +37,7 @@ class OpenApiSpecTest extends TestCase
         sort($apiDocumented);
 
         $this->assertSame($registered, $apiDocumented);
-        $this->assertCount(34, $registered);
+        $this->assertCount(36, $registered);
         $this->assertContains('get /docs', $documented);
         $this->assertContains('get /openapi.yaml', $documented);
     }

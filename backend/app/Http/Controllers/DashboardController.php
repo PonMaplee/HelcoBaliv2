@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\JwtService;
 use App\Support\ApiQuery;
 use App\Support\CoffeeCatalog;
+use App\Support\Midtrans;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
@@ -301,7 +302,7 @@ class DashboardController extends Controller
         $user = $request->user();
         $data = $request->validate([
             'customer' => 'nullable|string|max:100',
-            'method' => 'required|string',
+            'method' => 'nullable|string',
             'discount' => 'nullable|integer|min:0',
             'tax' => 'nullable|integer|min:0',
             'total' => 'required|integer|min:1',
@@ -313,6 +314,8 @@ class DashboardController extends Controller
 
         $storeId = $user->storeId;
         $receiptId = 'ORD-'.str_replace('-', '', $this->todayISO()).'-'.str_pad((string) (RestockRequest::count() + 1), 3, '0', STR_PAD_LEFT);
+        // Metode bayar sebenarnya baru diketahui setelah Snap; "Online" hanya penanda awal.
+        $method = $data['method'] ?? 'Online';
 
         $lines = array_map(fn ($l) => [
             'productId' => $l['productId'],
@@ -327,16 +330,17 @@ class DashboardController extends Controller
             'price' => $lines[0]['price'],
             'status' => 'Diajukan',
             'source' => 'pos',
+            'paymentStatus' => 'unpaid',
             'lines' => $lines,
             'subtotal' => array_sum(array_map(fn ($l) => $l['price'] * $l['qty'], $lines)),
             'discount' => (int) ($data['discount'] ?? 0),
             'tax' => (int) ($data['tax'] ?? 0),
             'total' => (int) $data['total'],
-            'method' => $data['method'],
+            'method' => $method,
             'customer' => trim($data['customer'] ?? '') ?: 'Walk-in',
             'receiptId' => $receiptId,
             'created' => $this->todayISO(),
-            'note' => 'Order '.$receiptId.' · '.($data['customer'] ?? 'Walk-in').' · '.$data['method'],
+            'note' => 'Order '.$receiptId.' · '.($data['customer'] ?? 'Walk-in').' · '.$method,
             'allocations' => [],
             'received' => [],
         ]);
@@ -347,7 +351,20 @@ class DashboardController extends Controller
     public function rejectRequest(Request $request, $id)
     {
         $this->adminOnly($request);
-        RestockRequest::where('_id', $id)->update(['status' => 'Ditolak']);
+        $req = RestockRequest::find($id);
+        if (! $req) {
+            return response()->json(['message' => 'Permintaan tidak ditemukan.'], 404);
+        }
+
+        // Uang yang masih ditahan dikembalikan dulu; kalau refund gagal, status jangan diubah.
+        if ($req->paymentStatus === 'held') {
+            if (! Midtrans::refund($req->receiptId ?: (string) $req->id, (int) $req->total, 'Pesanan ditolak admin')) {
+                return response()->json(['message' => 'Refund gagal. Dana masih ditahan, coba lagi.'], 502);
+            }
+            $req->paymentStatus = 'refunded';
+        }
+        $req->status = 'Ditolak';
+        $req->save();
 
         return response()->json(['requests' => $this->scopedRequests($request)]);
     }
@@ -363,6 +380,9 @@ class DashboardController extends Controller
         }
         if ($req->status !== 'Diajukan') {
             return response()->json(['message' => 'Permintaan tidak valid.'], 400);
+        }
+        if ($req->paymentStatus !== 'held') {
+            return response()->json(['message' => 'Pesanan belum dibayar.'], 400);
         }
         if ($this->daysUntil($data['expires']) < 0) {
             return response()->json(['message' => 'Tanggal kedaluwarsa batch belum valid.'], 400);
@@ -384,6 +404,7 @@ class DashboardController extends Controller
             ]);
         }
         $req->status = 'Produksi';
+        $req->paymentStatus = 'released';
         $req->save();
 
         return response()->json([

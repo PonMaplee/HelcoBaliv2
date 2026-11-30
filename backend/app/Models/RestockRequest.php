@@ -30,5 +30,9 @@ class RestockRequest extends Model
         'note',
         'allocations',
         'received',
+        'paymentStatus',
+        'paymentRef',
+        'paymentUrl',
+        'paidAt',
     ];
 }

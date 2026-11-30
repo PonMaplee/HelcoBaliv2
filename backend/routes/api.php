@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\ApiController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\PaymentController;
 
 /**
  * [TAG: ROUTING_API]
@@ -46,6 +47,7 @@ Route::prefix('dashboard')->group(function () {
         // Pesanan
         Route::get('/requests', [DashboardController::class, 'requests']);
         Route::post('/requests', [DashboardController::class, 'storeRequest']);
+        Route::post('/requests/{id}/pay', [PaymentController::class, 'charge']);
         Route::post('/requests/{id}/approve', [DashboardController::class, 'approveRequest']);
         Route::post('/requests/{id}/reject', [DashboardController::class, 'rejectRequest']);
         Route::post('/requests/{id}/ship', [DashboardController::class, 'shipRequest']);
@@ -72,3 +74,6 @@ Route::prefix('dashboard')->group(function () {
         Route::post('/chats/{storeId}/messages', [ChatController::class, 'send']);
     });
 });
+
+// Webhook Midtrans: publik, diverifikasi lewat signature (bukan JWT).
+Route::post('/payments/notification', [PaymentController::class, 'notification']);
