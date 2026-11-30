@@ -102,7 +102,7 @@ export const api = {
   createProduction: (body) => request('POST', '/production', body),
   markReady: (id) => request('PATCH', `/production/${id}/ready`),
   createShift: (body) => request('POST', '/shifts', body),
-  reviseShift: (id, body) => request('POST', `/shifts/${id}/revise`),
+  reviseShift: (id, body) => request('POST', `/shifts/${id}/revise`, body),
   updateSettings: (body) => request('PUT', '/settings', body),
 };
 
