@@ -141,6 +141,30 @@ class PaymentTest extends TestCase
         $this->assertSame('held', RestockRequest::find($order['id'])->paymentStatus);
     }
 
+    public function test_payment_status_pulls_the_latest_state_from_midtrans(): void
+    {
+        [$order, $staffToken] = $this->order();
+
+        Http::fake([
+            'app.sandbox.midtrans.com/*' => Http::response([
+                'token' => 'snap-token',
+                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v4/redirection/snap-token',
+            ], 201),
+            'api.sandbox.midtrans.com/*' => Http::response([
+                'transaction_status' => 'settlement',
+                'transaction_id' => 'trx-9',
+                'payment_type' => 'qris',
+                'gross_amount' => '50000.00',
+            ]),
+        ]);
+
+        $this->withToken($staffToken)->postJson("/api/dashboard/requests/{$order['id']}/pay")->assertOk();
+
+        $this->withToken($staffToken)->getJson("/api/dashboard/requests/{$order['id']}/payment")
+            ->assertOk()
+            ->assertJsonPath('paymentStatus', 'held');
+    }
+
     /** @return array{0: array, 1: string, 2: string} */
     private function order(): array
     {

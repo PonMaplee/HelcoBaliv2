@@ -1125,6 +1125,41 @@ paths:
         '503':
           description: Midtrans keys are not configured.
 
+  /api/dashboard/requests/{id}/payment:
+    get:
+      tags: [Payments]
+      operationId: paymentStatus
+      summary: Read the latest payment state
+      description: |
+        Staff may only read their own store's order; admin may read any.
+        When the order still has an unpaid or pending attempt, Midtrans is asked for the latest status,
+        so the UI catches up even if a webhook is late or cannot reach the server.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: MongoDB request id.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current hold state.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [paymentStatus]
+                properties:
+                  paymentStatus:
+                    type: string
+                    enum: [unpaid, pending, held, released, refunded, failed]
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: The order belongs to another store.
+        '404':
+          description: Order not found.
+
   /api/payments/notification:
     post:
       tags: [Payments]

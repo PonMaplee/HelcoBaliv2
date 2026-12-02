@@ -48,6 +48,7 @@ Route::prefix('dashboard')->group(function () {
         Route::get('/requests', [DashboardController::class, 'requests']);
         Route::post('/requests', [DashboardController::class, 'storeRequest']);
         Route::post('/requests/{id}/pay', [PaymentController::class, 'charge']);
+        Route::get('/requests/{id}/payment', [PaymentController::class, 'status']);
         Route::post('/requests/{id}/approve', [DashboardController::class, 'approveRequest']);
         Route::post('/requests/{id}/reject', [DashboardController::class, 'rejectRequest']);
         Route::post('/requests/{id}/ship', [DashboardController::class, 'shipRequest']);

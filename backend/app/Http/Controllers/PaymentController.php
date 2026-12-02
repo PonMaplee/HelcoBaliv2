@@ -58,6 +58,25 @@ class PaymentController extends Controller
     }
 
     /**
+     * Baca status terbaru dari Midtrans (juga jadi fallback saat webhook tidak sampai).
+     */
+    public function status(Request $request, $id)
+    {
+        $order = RestockRequest::find($id);
+        if (! $order) {
+            return response()->json(['message' => 'Pesanan tidak ditemukan.'], 404);
+        }
+        if (! $this->canPay($request->user(), $order)) {
+            return response()->json(['message' => 'Pesanan ini bukan milik gerai Anda.'], 403);
+        }
+        if (! in_array($order->paymentStatus, ['held', 'released', 'refunded'], true) && $order->paymentOrderId) {
+            $this->sync($order);
+        }
+
+        return response()->json(['paymentStatus' => $order->paymentStatus]);
+    }
+
+    /**
      * Webhook Midtrans. Publik, jadi signature wajib valid.
      */
     public function notification(Request $request)

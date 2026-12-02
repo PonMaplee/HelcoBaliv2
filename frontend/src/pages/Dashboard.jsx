@@ -189,9 +189,8 @@ export default function Dashboard() {
     const check = async () => {
       if (cancelled) return;
       try {
-        const orders = await api.requests({ q: receipt.receiptId, per_page: 5 });
-        const order = orders.find((row) => row.id === receipt.id);
-        if (order && ['held', 'released'].includes(order.paymentStatus)) {
+        const { paymentStatus } = await api.paymentStatus(receipt.id);
+        if (['held', 'released'].includes(paymentStatus)) {
           setLastReceipt(receipt);
           openModal('struk', { receipt });
           return;
