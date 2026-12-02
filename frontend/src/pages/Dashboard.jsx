@@ -27,6 +27,8 @@ const NAV = [
 ];
 const emptyFilters = () => ({ search: '', store: 'semua', product: 'semua', status: 'semua', until: '' });
 const plus30 = () => { const d = new Date(); d.setDate(d.getDate() + 30); return todayISO(d); };
+// Struk ditahan di tab ini sampai pembayaran selesai, lalu ditampilkan setelah balik dari Snap.
+const PENDING_RECEIPT_KEY = 'hb-pending-receipt';
 
 // "Uang ditahan" hanya pembukuan: gateway sudah mencairkan ke merchant.
 const PAY_LABELS = {
@@ -169,6 +171,37 @@ export default function Dashboard() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // Balik dari Snap: tunggu pembayaran tercatat, baru tampilkan struk (cetak / tutup).
+  useEffect(() => {
+    let receipt;
+    try {
+      const raw = sessionStorage.getItem(PENDING_RECEIPT_KEY);
+      if (!raw) return undefined;
+      sessionStorage.removeItem(PENDING_RECEIPT_KEY);
+      receipt = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+
+    let cancelled = false;
+    let tries = 0;
+    const check = async () => {
+      if (cancelled) return;
+      try {
+        const orders = await api.requests({ q: receipt.receiptId, per_page: 5 });
+        const order = orders.find((row) => row.id === receipt.id);
+        if (order && ['held', 'released'].includes(order.paymentStatus)) {
+          setLastReceipt(receipt);
+          openModal('struk', { receipt });
+          return;
+        }
+      } catch { /* coba lagi */ }
+      if (tries < 6) { tries += 1; window.setTimeout(check, 1500); }
+    };
+    check();
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const q = filters.search.trim();
@@ -381,7 +414,11 @@ export default function Dashboard() {
       setLastReceipt(receipt);
       setCart([]); setDiscountRp('');
       const payment = await api.payRequest(request.id).catch(() => null);
-      if (payment?.redirectUrl) { window.location.href = payment.redirectUrl; return; }
+      if (payment?.redirectUrl) {
+        try { sessionStorage.setItem(PENDING_RECEIPT_KEY, JSON.stringify(receipt)); } catch { /* mode privat */ }
+        window.location.href = payment.redirectUrl;
+        return;
+      }
       openModal('struk', { receipt });
       setNotice(`${t.orderRecorded} Total ${money(receipt.total)}.`);
     } catch (err) { setNotice(err.message); }
