@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import ProductCard from './ProductCard';
-import { fetchAllPublicProducts } from '../lib/productsApi';
+import { fetchAllPublicProducts } from '../../services/productsApi';
 
 /**
  * [TAG: COMPONENT_PRODUCT_CAROUSEL]

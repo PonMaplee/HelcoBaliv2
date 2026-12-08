@@ -24,15 +24,15 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import ProductCarousel from '../components/ProductCarousel';
-import { OUTLETS } from '../config/outlets';
-import { WHATSAPP_CTA } from '../config/social';
+import ProductCarousel from '../../components/card/ProductCarousel';
+import { OUTLETS } from '../../data/outletsData';
+import { WHATSAPP_CTA } from '../../data/socialData';
 import {
   fadeUp,
   staggerContainer,
   floating,
   glowBreathing,
-} from '../lib/animations';
+} from '../../utils/animations';
 
 /* ── Constants ── */
 const SLIDE_INTERVAL_MS = 5000;

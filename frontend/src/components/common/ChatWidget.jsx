@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../pages/dashboardApi';
+import { api } from '../../services/dashboardApi';
 
 const MAX_EDGE = 1200;      // px, sisi terpanjang
 const MAX_DATA_URL = 1500000; // ~1,1 MB gambar, cukup untuk Mongo + kuota cerita

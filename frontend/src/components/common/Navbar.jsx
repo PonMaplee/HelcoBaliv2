@@ -27,7 +27,7 @@
 import { motion } from 'framer-motion';
 import { Globe, Menu } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import NavHashLink from './NavHashLink';
+import NavHashLink from '../ui/NavHashLink';
 
 const MotionDiv = motion.div;
 const linkClass =

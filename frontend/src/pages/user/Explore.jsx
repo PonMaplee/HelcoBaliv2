@@ -15,10 +15,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Coffee, MapPin } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import NavHashLink from '../components/NavHashLink';
-import SEO from '../components/SEO';
-import { fadeUp, staggerContainer } from '../lib/animations';
-import { fetchAllPublicProducts } from '../lib/productsApi';
+import NavHashLink from '../../components/ui/NavHashLink';
+import SEO from '../../components/common/SEO';
+import { fadeUp, staggerContainer } from '../../utils/animations';
+import { fetchAllPublicProducts } from '../../services/productsApi';
 
 const MotionDiv = motion.div;
 const PRODUCT_SIZES = ['250', '500'];

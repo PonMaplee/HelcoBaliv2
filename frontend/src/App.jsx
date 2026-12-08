@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { BrowserRouter, Navigate, Routes, Route, useLocation } from 'react-router-dom';
-import { locales } from './locales';
+import { locales } from './data/locales';
 
-import Navbar from './components/Navbar';
-import MobileMenu from './components/MobileMenu';
-import Footer from './components/Footer';
-import ScrollToTop from './components/ScrollToTop';
-import Explore from './pages/Explore';
-import Home from './pages/Home';
-import Auth from './pages/Auth';
-import Dashboard from './pages/Dashboard';
+import Navbar from './components/common/Navbar';
+import MobileMenu from './components/common/MobileMenu';
+import Footer from './components/common/Footer';
+import ScrollToTop from './components/common/ScrollToTop';
+import Explore from './pages/user/Explore';
+import Home from './pages/user/Home';
+import Auth from './pages/user/Auth';
+import Dashboard from './pages/dashboard/Dashboard';
 
 function AppInner() {
   const location = useLocation();

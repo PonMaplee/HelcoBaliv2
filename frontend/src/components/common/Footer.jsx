@@ -13,9 +13,9 @@
  * @param {Object} t — current locale strings
  */
 import { Link } from 'react-router-dom';
-import NavHashLink from './NavHashLink';
-import { SOCIAL_LINKS } from '../config/social';
-import { InstagramIcon, TikTokIcon, WhatsAppIcon } from './SocialIcons';
+import NavHashLink from '../ui/NavHashLink';
+import { SOCIAL_LINKS } from '../../data/socialData';
+import { InstagramIcon, TikTokIcon, WhatsAppIcon } from '../ui/SocialIcons';
 
 const SOCIAL_ICONS = {
   instagram: InstagramIcon,

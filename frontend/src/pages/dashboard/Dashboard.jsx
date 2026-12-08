@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import Chart from 'chart.js/auto';
 import bootstrapStylesheet from 'bootstrap/dist/css/bootstrap.min.css?url';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import {
@@ -9,10 +8,14 @@ import {
   newDashboardData, normalizeRequest, normalizeProduct, posCatalog,
   POS_SAMPLE_PRODUCTS, PRODUCT_IMAGE_CHOICES, realStockFor, shipmentLines, statusesFor,
   sum, todayISO,
-} from './dashboardModel';
-import { api, clearSession, getSession, loadDashboard } from './dashboardApi';
-import { dashboardLocales } from '../locales';
-import ChatWidget from '../components/ChatWidget';
+} from '../../utils/dashboardModel';
+import { api, clearSession, getSession, loadDashboard } from '../../services/dashboardApi';
+import { dashboardLocales } from '../../data/locales';
+import ChatWidget from '../../components/common/ChatWidget';
+import TrendChart from '../../components/card/TrendChart';
+import EmptyState from '../../components/ui/EmptyState';
+import SectionHeading from '../../components/ui/SectionHeading';
+import StatusBadge from '../../components/ui/StatusBadge';
 import './Dashboard.css';
 
 const NAV = [
@@ -37,62 +40,10 @@ const PAY_LABELS = {
 };
 const payLabel = (value) => PAY_LABELS[value] || PAY_LABELS.unpaid;
 
-function EmptyState({ title, detail, action }) {
-  return <div className="hb-empty" role="status"><h2 className="h5">{title}</h2><p className="mb-3">{detail}</p>{action}</div>;
-}
-
-function Status({ label, tone }) {
-  return <span className={`hb-status hb-status-${tone || 'neutral'}`}>{label}</span>;
-}
-
 function toneFor(label) {
   if (['Habis', 'Kedaluwarsa', 'Ditolak', 'Selisih'].includes(label)) return 'danger';
   if (['Disetujui', 'Diterima', 'Siap kirim'].includes(label)) return 'success';
   return 'neutral';
-}
-
-function Heading({ title, detail, action }) {
-  return <div className="hb-section-heading"><div><h2 className="h5 mb-1">{title}</h2>{detail && <p className="hb-muted mb-0">{detail}</p>}</div>{action}</div>;
-}
-
-function TrendChart({ activities, range, setRange, emptyTitle, emptyDetail }) {
-  const canvasRef = useRef(null);
-  const sales = activities.filter((item) => item.kind === 'terjual' || item.kind === 'retur');
-  const series = useMemo(() => {
-    const shortDate = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' });
-    const result = [];
-    const now = new Date();
-    for (let offset = range - 1; offset >= 0; offset -= 1) {
-      const day = new Date(now);
-      day.setDate(day.getDate() - offset);
-      const date = todayISO(day);
-      const entries = activities.filter((item) => item.date === date);
-      result.push({ date, label: shortDate.format(day), sold: sum(entries.filter((item) => item.kind === 'terjual'), 'quantity'), returned: sum(entries.filter((item) => item.kind === 'retur'), 'quantity') });
-    }
-    return result;
-  }, [activities, range]);
-
-  useEffect(() => {
-    if (!canvasRef.current || !sales.length) return undefined;
-    const chart = new Chart(canvasRef.current, {
-      type: 'line',
-      data: {
-        labels: series.map((item) => item.label),
-        datasets: [
-          { label: 'Terjual', data: series.map((item) => item.sold), borderColor: '#806000', backgroundColor: '#d4af37', tension: 0, borderWidth: 2 },
-          { label: 'Retur', data: series.map((item) => item.returned), borderColor: '#394047', backgroundColor: '#394047', tension: 0, borderWidth: 2 },
-        ],
-      },
-      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } },
-    });
-    return () => chart.destroy();
-  }, [sales.length, series]);
-
-  return <section className="hb-panel hb-chart-panel" aria-labelledby="hb-chart-heading">
-    <div className="hb-section-heading"><h2 id="hb-chart-heading" className="h5 mb-0">Penjualan & retur</h2><label className="visually-hidden" htmlFor="hb-range">Rentang grafik</label><select id="hb-range" className="form-select" value={range} onChange={(event) => setRange(Number(event.target.value))}><option value={7}>7 hari</option><option value={30}>30 hari</option><option value={90}>90 hari</option></select></div>
-    {sales.length ? <><div className="hb-chart"><canvas ref={canvasRef} role="img" aria-label={`Grafik laporan penjualan dan retur, ${range} hari terakhir`} /></div><table className="visually-hidden"><caption>Data grafik penjualan dan retur</caption><thead><tr><th>Tanggal</th><th>Terjual</th><th>Retur</th></tr></thead><tbody>{series.map((item) => <tr key={item.date}><td>{item.date}</td><td>{item.sold}</td><td>{item.returned}</td></tr>)}</tbody></table></>
-      : <EmptyState title={emptyTitle} detail={emptyDetail} />}
-  </section>;
 }
 
 export default function Dashboard() {
@@ -525,11 +476,11 @@ export default function Dashboard() {
   }
 
   function inventory(compact = false) {
-    if (!scopedRows.length) return <section aria-label="Stok per gerai"><Heading title={t.nav.stok} detail={isAdmin ? 'Pantau semua stok semua gerai — diurutkan berdasarkan kedaluwarsa terdekat.' : 'Stok gerai Anda — diurutkan berdasarkan kedaluwarsa terdekat.'} /><EmptyState title="Belum ada batch stok" detail={isAdmin ? 'Belum ada kiriman yang diterima gerai mana pun. Stok muncul setelah gerai klik Terima.' : 'Stok masih nol. Buat pesanan di Pesan Stok, tunggu status Dikirim, lalu klik Terima.'} /></section>;
+    if (!scopedRows.length) return <section aria-label="Stok per gerai"><SectionHeading title={t.nav.stok} detail={isAdmin ? 'Pantau semua stok semua gerai — diurutkan berdasarkan kedaluwarsa terdekat.' : 'Stok gerai Anda — diurutkan berdasarkan kedaluwarsa terdekat.'} /><EmptyState title="Belum ada batch stok" detail={isAdmin ? 'Belum ada kiriman yang diterima gerai mana pun. Stok muncul setelah gerai klik Terima.' : 'Stok masih nol. Buat pesanan di Pesan Stok, tunggu status Dikirim, lalu klik Terima.'} /></section>;
     const shown = compact ? filteredRows.slice(0, 5) : filteredRows;
-    return <section aria-label="Stok per gerai"><Heading title={t.nav.stok} detail="Diurutkan berdasarkan kedaluwarsa terdekat." action={<div className="d-flex gap-2 flex-wrap">{compact && <button className="btn btn-outline-dark" onClick={() => navigate('stok')}>Lihat semua</button>}{!compact && isAdmin && <button className="btn hb-btn-gold" onClick={() => openModal('batch', { storeId: stores[0]?.id || '', productId: products[0]?.id || '', batch: '', quantity: '', expires: '' })}>Catat batch</button>}</div>} />
+    return <section aria-label="Stok per gerai"><SectionHeading title={t.nav.stok} detail="Diurutkan berdasarkan kedaluwarsa terdekat." action={<div className="d-flex gap-2 flex-wrap">{compact && <button className="btn btn-outline-dark" onClick={() => navigate('stok')}>Lihat semua</button>}{!compact && isAdmin && <button className="btn hb-btn-gold" onClick={() => openModal('batch', { storeId: stores[0]?.id || '', productId: products[0]?.id || '', batch: '', quantity: '', expires: '' })}>Catat batch</button>}</div>} />
       <div className="hb-filters"><label className="visually-hidden" htmlFor={`hb-search-${compact}`}>Cari</label><input id={`hb-search-${compact}`} className="form-control" type="search" placeholder={t.searchStock} value={filters.search} onChange={(event) => setFilters((old) => ({ ...old, search: event.target.value }))} />{isAdmin && <select className="form-select" aria-label="Filter gerai" value={filters.store} onChange={(event) => setFilters((old) => ({ ...old, store: event.target.value }))}><option value="semua">Semua gerai</option>{stores.filter((s) => s.status === 'Disetujui').map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select>}<select className="form-select" aria-label="Filter produk" value={filters.product} onChange={(event) => setFilters((old) => ({ ...old, product: event.target.value }))}><option value="semua">Semua produk</option>{products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}</select></div>
-      {shown.length ? <div className="table-responsive"><table className="table table-hover align-middle"><thead><tr><th scope="col">Gerai</th><th scope="col">Produk / batch</th><th scope="col">Stok fisik</th><th scope="col">Kedaluwarsa</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead><tbody>{shown.map((row) => <tr key={row.id}><td>{storeName(row.storeId)}</td><td><strong>{productName(row.productId)}</strong><span className="d-block hb-muted">{row.batch}</span></td><td>{number.format(row.physical)} botol</td><td>{dateLabel(row.expires)}</td><td><div className="hb-statuses">{statusesFor(row, scopedRows, data.settings).map((status) => <Status key={status} label={st(status)} tone={toneFor(status)} />)}</div></td><td><button className="btn btn-outline-dark" onClick={() => openModal('detail', { rowId: row.id })}>Detail</button></td></tr>)}</tbody></table></div> : <EmptyState title="Batch tidak ditemukan" detail="Coba ubah pencarian atau filter." action={<button className="btn btn-outline-dark" onClick={() => setFilters(emptyFilters())}>Hapus filter</button>} />}
+      {shown.length ? <div className="table-responsive"><table className="table table-hover align-middle"><thead><tr><th scope="col">Gerai</th><th scope="col">Produk / batch</th><th scope="col">Stok fisik</th><th scope="col">Kedaluwarsa</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead><tbody>{shown.map((row) => <tr key={row.id}><td>{storeName(row.storeId)}</td><td><strong>{productName(row.productId)}</strong><span className="d-block hb-muted">{row.batch}</span></td><td>{number.format(row.physical)} botol</td><td>{dateLabel(row.expires)}</td><td><div className="hb-statuses">{statusesFor(row, scopedRows, data.settings).map((status) => <StatusBadge key={status} label={st(status)} tone={toneFor(status)} />)}</div></td><td><button className="btn btn-outline-dark" onClick={() => openModal('detail', { rowId: row.id })}>Detail</button></td></tr>)}</tbody></table></div> : <EmptyState title="Batch tidak ditemukan" detail="Coba ubah pencarian atau filter." action={<button className="btn btn-outline-dark" onClick={() => setFilters(emptyFilters())}>Hapus filter</button>} />}
     </section>;
   }
 
@@ -538,11 +489,11 @@ export default function Dashboard() {
     const fromServer = Boolean(query) && serverRequestQuery === query && Array.isArray(serverRequests);
     const shown = fromServer ? serverRequests.map(normalizeRequest) : scopedRequests;
     const search = <label className="d-block mb-3"><span className="visually-hidden">Cari pesanan</span><input className="form-control" type="search" placeholder="Cari pelanggan, struk, atau status" value={requestQuery} onChange={(event) => setRequestQuery(event.target.value)} /></label>;
-    if (!shown.length) return <section><Heading title={t.nav.restok} detail={isAdmin ? 'Pesanan staf yang sudah dibayar. Setujui untuk diproduksi, atau tolak.' : 'Pesanan Anda ke pusat. Pantau status hingga kiriman tiba.'} />{search}<EmptyState title="Belum ada permintaan" detail={isAdmin ? 'Pesanan dari gerai akan muncul di sini.' : 'Buat pesanan melalui menu Pesan Stok.'} /></section>;
-    return <section><Heading title={t.nav.restok} detail={isAdmin ? 'Pesanan staf yang sudah dibayar. Setujui untuk diproduksi, atau tolak.' : 'Pesanan Anda ke pusat. Pantau status hingga kiriman tiba.'} />{search}
+    if (!shown.length) return <section><SectionHeading title={t.nav.restok} detail={isAdmin ? 'Pesanan staf yang sudah dibayar. Setujui untuk diproduksi, atau tolak.' : 'Pesanan Anda ke pusat. Pantau status hingga kiriman tiba.'} />{search}<EmptyState title="Belum ada permintaan" detail={isAdmin ? 'Pesanan dari gerai akan muncul di sini.' : 'Buat pesanan melalui menu Pesan Stok.'} /></section>;
+    return <section><SectionHeading title={t.nav.restok} detail={isAdmin ? 'Pesanan staf yang sudah dibayar. Setujui untuk diproduksi, atau tolak.' : 'Pesanan Anda ke pusat. Pantau status hingga kiriman tiba.'} />{search}
       <div className="hb-request-grid">{shown.map((request) => {
         const lines = requestLines(request);
-        return <article className="hb-panel" key={request.id}><div className="hb-section-heading"><div><h3 className="h6 mb-1">{request.receiptId || request.id.slice(0, 8)}</h3><p className="hb-muted mb-0">{storeName(request.storeId)} · {dateLabel(request.created)}{request.method ? ` · ${request.method}` : ''}{request.customer ? ` · ${request.customer}` : ''} · {payLabel(request.paymentStatus)}</p></div><Status label={st(request.status)} tone={toneFor(request.status)} /></div>
+        return <article className="hb-panel" key={request.id}><div className="hb-section-heading"><div><h3 className="h6 mb-1">{request.receiptId || request.id.slice(0, 8)}</h3><p className="hb-muted mb-0">{storeName(request.storeId)} · {dateLabel(request.created)}{request.method ? ` · ${request.method}` : ''}{request.customer ? ` · ${request.customer}` : ''} · {payLabel(request.paymentStatus)}</p></div><StatusBadge label={st(request.status)} tone={toneFor(request.status)} /></div>
           <ul className="hb-simple-list">{lines.map((line) => <li key={line.productId}><strong>{line.name}</strong><span className="hb-muted">{number.format(line.qty)} × {money(line.price)}</span></li>)}</ul>
           {request.total ? <p className="mb-2"><strong>Total: {money(request.total)}</strong></p> : <p className="mb-2">{number.format(request.quantity)} botol</p>}
           {request.note && <p className="hb-muted">{request.note}</p>}
@@ -562,13 +513,13 @@ export default function Dashboard() {
   function production() {
     const groups = groupBatchesByRequest([...data.production].sort((a, b) => a.expires.localeCompare(b.expires)));
     const markReady = async (batch) => { try { await mutate(api.markReady(batch.id)); setNotice(t.updated); } catch (err) { setNotice(err.message); } };
-    const batchTable = (batches) => <div className="table-responsive"><table className="table table-hover align-middle"><thead><tr><th scope="col">Batch</th><th scope="col">Produk</th><th scope="col">Kedaluwarsa</th><th scope="col">Tersedia</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead><tbody>{batches.map((batch) => <tr key={batch.id}><td>{batch.batch}</td><td>{productName(batch.productId)}</td><td>{dateLabel(batch.expires)}</td><td>{number.format(batch.available)}</td><td><Status label={st(batch.status)} tone={toneFor(batch.status)} /></td><td>{batch.status === 'Diseduh' ? <button className="btn btn-outline-dark hb-btn-sm" onClick={() => markReady(batch)}>{t.markReady}</button> : <span className="hb-muted">{batch.available ? st('Siap kirim') : '—'}</span>}</td></tr>)}</tbody></table></div>;
-    return <section><Heading title={t.nav.produksi} detail="Batch dari pesanan yang disetujui. Diseduh (lagi dibuat) → tandai siap → kirim ke gerai dari sini." action={products.length > 0 && <button className="btn hb-btn-gold" onClick={() => openModal('production', { productId: products[0].id, batch: '', quantity: '', expires: '' })}>Catat produksi</button>} />
+    const batchTable = (batches) => <div className="table-responsive"><table className="table table-hover align-middle"><thead><tr><th scope="col">Batch</th><th scope="col">Produk</th><th scope="col">Kedaluwarsa</th><th scope="col">Tersedia</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead><tbody>{batches.map((batch) => <tr key={batch.id}><td>{batch.batch}</td><td>{productName(batch.productId)}</td><td>{dateLabel(batch.expires)}</td><td>{number.format(batch.available)}</td><td><StatusBadge label={st(batch.status)} tone={toneFor(batch.status)} /></td><td>{batch.status === 'Diseduh' ? <button className="btn btn-outline-dark hb-btn-sm" onClick={() => markReady(batch)}>{t.markReady}</button> : <span className="hb-muted">{batch.available ? st('Siap kirim') : '—'}</span>}</td></tr>)}</tbody></table></div>;
+    return <section><SectionHeading title={t.nav.produksi} detail="Batch dari pesanan yang disetujui. Diseduh (lagi dibuat) → tandai siap → kirim ke gerai dari sini." action={products.length > 0 && <button className="btn hb-btn-gold" onClick={() => openModal('production', { productId: products[0].id, batch: '', quantity: '', expires: '' })}>Catat produksi</button>} />
       {groups.length ? groups.map((group) => {
         const request = group.requestId ? scopedRequests.find((r) => r.id === group.requestId) : null;
         const ready = group.batches.length > 0 && group.batches.every((b) => b.status === 'Siap kirim');
         return <div className="hb-panel mb-3" key={group.key}>
-          <div className="hb-section-heading"><div><h3 className="h6 mb-1">{request ? (request.receiptId || request.id.slice(0, 8)) : 'Stok umum'}</h3><p className="hb-muted mb-0">{request ? `${storeName(request.storeId)} · ${dateLabel(request.created)}` : 'Batch cadangan tanpa pesanan'}</p></div>{request && <Status label={st(request.status)} tone={toneFor(request.status)} />}</div>
+          <div className="hb-section-heading"><div><h3 className="h6 mb-1">{request ? (request.receiptId || request.id.slice(0, 8)) : 'Stok umum'}</h3><p className="hb-muted mb-0">{request ? `${storeName(request.storeId)} · ${dateLabel(request.created)}` : 'Batch cadangan tanpa pesanan'}</p></div>{request && <StatusBadge label={st(request.status)} tone={toneFor(request.status)} />}</div>
           {batchTable(group.batches)}
           {request && request.status === 'Produksi' && <div className="d-flex gap-2 align-items-center flex-wrap mt-2"><button className="btn hb-btn-gold" disabled={!ready} onClick={() => shipRequest(request)}>{t.ship}</button>{!ready && <span className="hb-muted">{t.shipHint}</span>}</div>}
         </div>;
@@ -626,7 +577,7 @@ export default function Dashboard() {
     const summaryStores = isAdmin
       ? (filters.store === 'semua' ? stores.filter((s) => s.status === 'Disetujui') : stores.filter((s) => s.id === filters.store))
       : scopedStores;
-    return <section><Heading title={t.nav.penjualan} detail="Berasal dari tutup shift (terjual) dan penerimaan (retur). Read-only." action={isAdmin && <div className="d-flex gap-2 align-items-center flex-wrap"><select className="form-select" aria-label="Filter gerai" style={{ width: 'auto' }} value={filters.store} onChange={(event) => setFilters((old) => ({ ...old, store: event.target.value }))}><option value="semua">Semua gerai</option>{stores.filter((s) => s.status === 'Disetujui').map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select><input type="month" className="form-control" style={{ width: 'auto' }} value={reportMonth} onChange={(event) => setReportMonth(event.target.value)} aria-label={t.monthlySalesReport} /><button className="btn btn-outline-dark" type="button" onClick={printMonthlyReport}>{t.printMonthly}</button></div>} />
+    return <section><SectionHeading title={t.nav.penjualan} detail="Berasal dari tutup shift (terjual) dan penerimaan (retur). Read-only." action={isAdmin && <div className="d-flex gap-2 align-items-center flex-wrap"><select className="form-select" aria-label="Filter gerai" style={{ width: 'auto' }} value={filters.store} onChange={(event) => setFilters((old) => ({ ...old, store: event.target.value }))}><option value="semua">Semua gerai</option>{stores.filter((s) => s.status === 'Disetujui').map((store) => <option key={store.id} value={store.id}>{store.name}</option>)}</select><input type="month" className="form-control" style={{ width: 'auto' }} value={reportMonth} onChange={(event) => setReportMonth(event.target.value)} aria-label={t.monthlySalesReport} /><button className="btn btn-outline-dark" type="button" onClick={printMonthlyReport}>{t.printMonthly}</button></div>} />
       <div className="hb-request-grid">{summaryStores.map((store) => {
         const acts = scopedActivities.filter((a) => a.storeId === store.id);
         const shifts = scopedShifts.filter((s) => s.storeId === store.id);
@@ -638,7 +589,7 @@ export default function Dashboard() {
           <dl className="hb-details">{[[t.sold, `${number.format(soldQty)}`], [t.retur, `${number.format(returQty)}`], [t.expectedCash, money(exp)], [t.actualCash.replace(' (Rp)', ''), money(act)], [t.difference, money(act - exp)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         </article>;
       })}</div>
-      <Heading title={t.shiftHistory} detail="" />
+      <SectionHeading title={t.shiftHistory} detail="" />
       {scopedActivities.length || scopedShifts.length ? <div className="table-responsive"><table className="table table-hover align-middle"><thead><tr><th scope="col">Tanggal</th><th scope="col">Gerai</th><th scope="col">Produk / batch</th><th scope="col">Jenis</th><th scope="col">Jumlah</th></tr></thead><tbody>{[...scopedActivities].sort((a, b) => b.date.localeCompare(a.date)).map((item) => <tr key={item.id}><td>{dateLabel(item.date)}</td><td>{storeName(item.storeId)}</td><td>{productName(item.productId)}<span className="d-block hb-muted">{item.batch}{item.note ? ` · ${item.note}` : ''}</span></td><td>{st(item.kind)}</td><td>{number.format(item.quantity)}</td></tr>)}</tbody></table></div> : <EmptyState title="Belum ada laporan" detail="Laporan shift dan retur akan tampil di sini." />}
     </section>;
   }
@@ -647,17 +598,17 @@ export default function Dashboard() {
     const pending = stores.filter((s) => s.status === 'Diajukan');
     const active = stores.filter((s) => s.status === 'Disetujui');
     const rejected = stores.filter((s) => s.status === 'Ditolak');
-    return <section><Heading title={t.nav.master} detail="Gerai dari pendaftaran mitra. Admin hanya menyetujui atau menolak." />
+    return <section><SectionHeading title={t.nav.master} detail="Gerai dari pendaftaran mitra. Admin hanya menyetujui atau menolak." />
       <div className="hb-master-grid">
-        <div className="hb-panel"><Heading title={`${t.storesPending} (${pending.length})`} />
+        <div className="hb-panel"><SectionHeading title={`${t.storesPending} (${pending.length})`} />
           {pending.length ? <ul className="hb-simple-list">{pending.map((store) => <li key={store.id}><strong>{store.name}</strong><span className="hb-muted">{store.location}</span><span className="hb-muted">{store.ownerEmail}</span><div className="d-flex gap-2 mt-1"><button className="btn hb-btn-gold hb-btn-sm" onClick={async () => { try { await mutate(api.approveStore(store.id)); setNotice(t.storeApproved); } catch (err) { setNotice(err.message); } }}>{t.approveStore}</button><button className="btn btn-outline-dark hb-btn-sm" onClick={async () => { try { await mutate(api.rejectStore(store.id)); setNotice(t.storeRejected); } catch (err) { setNotice(err.message); } }}>{t.reject}</button></div></li>)}</ul> : <p className="hb-muted mb-0">—</p>}
         </div>
-        <div className="hb-panel"><Heading title={`${t.storesActive} (${active.length})`} />
+        <div className="hb-panel"><SectionHeading title={`${t.storesActive} (${active.length})`} />
           {active.length ? <ul className="hb-simple-list">{active.map((store) => <li key={store.id}><strong>{store.name}</strong><span className="hb-muted">{store.location}</span></li>)}</ul> : <EmptyState title="Belum ada gerai" detail="Gerai yang disetujui akan tampil di sini." />}
-          {rejected.length > 0 && <><Heading title={`${t.storesRejected} (${rejected.length})`} /><ul className="hb-simple-list">{rejected.map((store) => <li key={store.id}><strong>{store.name}</strong><span className="hb-muted">{store.location}</span></li>)}</ul></>}
+          {rejected.length > 0 && <><SectionHeading title={`${t.storesRejected} (${rejected.length})`} /><ul className="hb-simple-list">{rejected.map((store) => <li key={store.id}><strong>{store.name}</strong><span className="hb-muted">{store.location}</span></li>)}</ul></>}
         </div>
       </div>
-      <div className="hb-panel mt-3"><Heading title="Produk" action={<div className="d-flex gap-2 flex-wrap"><button className="btn btn-outline-dark" onClick={async () => { try { await mutate(api.seedCatalog()); setNotice(t.catalogLoaded); } catch (err) { setNotice(err.message); } }}>{t.reloadCatalog}</button><button className="btn hb-btn-gold" onClick={() => openModal('product', { name: '', price: '', image: '', notes: '', roast: '', origin: '', descId: '', descEn: '' })}>Tambah produk</button></div>} />{products.length ? <ul className="hb-simple-list">{products.map((raw) => { const product = normalizeProduct(raw); return <li key={product.id} className="hb-product-row"><div className="d-flex gap-2 align-items-center">{product.image && <img src={product.image} alt={product.name} className="hb-thumb" loading="lazy" />}<div><strong>{product.name}</strong><span className="hb-muted d-block">{product.price ? money(product.price) : '—'}{product.notes ? ` · ${product.notes}` : ''}</span></div></div><div className="d-flex gap-2 mt-1"><button className="btn btn-outline-dark hb-btn-sm" onClick={() => openModal('productEdit', { id: product.id, name: product.name, price: product.price ?? '', image: product.image || '', notes: product.notes || '', roast: product.roast || '', origin: product.origin || '', descId: product.descId || '', descEn: product.descEn || '' })}>{t.edit}</button><button className="btn btn-outline-dark hb-btn-sm" onClick={async () => { if (window.confirm(`${t.del} ${product.name}?`)) { try { await mutate(api.deleteProduct(product.id)); setNotice(t.updated); } catch (err) { setNotice(err.message); } } }}>{t.del}</button></div></li>; })}</ul> : <EmptyState title="Belum ada produk" detail="Tambahkan produk katalog pusat." />}</div>
+      <div className="hb-panel mt-3"><SectionHeading title="Produk" action={<div className="d-flex gap-2 flex-wrap"><button className="btn btn-outline-dark" onClick={async () => { try { await mutate(api.seedCatalog()); setNotice(t.catalogLoaded); } catch (err) { setNotice(err.message); } }}>{t.reloadCatalog}</button><button className="btn hb-btn-gold" onClick={() => openModal('product', { name: '', price: '', image: '', notes: '', roast: '', origin: '', descId: '', descEn: '' })}>Tambah produk</button></div>} />{products.length ? <ul className="hb-simple-list">{products.map((raw) => { const product = normalizeProduct(raw); return <li key={product.id} className="hb-product-row"><div className="d-flex gap-2 align-items-center">{product.image && <img src={product.image} alt={product.name} className="hb-thumb" loading="lazy" />}<div><strong>{product.name}</strong><span className="hb-muted d-block">{product.price ? money(product.price) : '—'}{product.notes ? ` · ${product.notes}` : ''}</span></div></div><div className="d-flex gap-2 mt-1"><button className="btn btn-outline-dark hb-btn-sm" onClick={() => openModal('productEdit', { id: product.id, name: product.name, price: product.price ?? '', image: product.image || '', notes: product.notes || '', roast: product.roast || '', origin: product.origin || '', descId: product.descId || '', descEn: product.descEn || '' })}>{t.edit}</button><button className="btn btn-outline-dark hb-btn-sm" onClick={async () => { if (window.confirm(`${t.del} ${product.name}?`)) { try { await mutate(api.deleteProduct(product.id)); setNotice(t.updated); } catch (err) { setNotice(err.message); } } }}>{t.del}</button></div></li>; })}</ul> : <EmptyState title="Belum ada produk" detail="Tambahkan produk katalog pusat." />}</div>
     </section>;
   }
 
@@ -725,7 +676,7 @@ export default function Dashboard() {
         }}>{t.submitShift}</button>
       </aside>
     </div>
-      <div className="hb-panel mt-3"><Heading title={t.shiftHistory} detail="Salah input? Klik Edit untuk meralat — stok otomatis dikoreksi." />
+      <div className="hb-panel mt-3"><SectionHeading title={t.shiftHistory} detail="Salah input? Klik Edit untuk meralat — stok otomatis dikoreksi." />
         {myShifts.length ? <div className="table-responsive"><table className="table table-hover align-middle"><thead><tr><th scope="col">Tanggal</th><th scope="col">Rincian</th><th scope="col">Ekspektasi</th><th scope="col">Aktual</th><th scope="col">Selisih</th><th scope="col">Aksi</th></tr></thead><tbody>{[...myShifts].sort((a, b) => b.date.localeCompare(a.date)).map((s) => <tr key={s.id}><td>{dateLabel(s.date)}{s.editCount > 0 && <span className="d-block hb-muted">Ralat ×{s.editCount}</span>}</td><td>{s.lines.map((l) => `${productName(l.productId)} ×${l.qty}`).join(', ')}{s.note ? ` · ${s.note}` : ''}</td><td>{money(s.expectedTotal)}</td><td>{money(s.actualTotal)}</td><td>{money(s.difference)}</td><td><button className="btn btn-outline-dark hb-btn-sm" onClick={() => openModal('shiftEdit', { reportId: s.id, lines: s.lines.map((l) => ({ productId: l.productId, name: productName(l.productId), price: l.price, qty: l.qty })), actualTotal: s.actualTotal, note: s.note || '' })}>Edit</button></td></tr>)}</tbody></table></div> : <p className="hb-muted mb-0">—</p>}
       </div>
     </section>;
@@ -738,7 +689,7 @@ export default function Dashboard() {
       if (!receipt) return <div className="modal-body">Belum ada struk.</div>;
       return <div className="modal-body hb-receipt">
         <p className="text-center mb-1"><strong>HelcoBali · {receipt.store}</strong><span className="d-block hb-muted">{dateLabel(receipt.date)} · {receipt.customer} · {receipt.method} · {receipt.receiptId}</span></p>
-        <p className="text-center"><Status label={t.pendingApproval} tone="warning" /></p>
+        <p className="text-center"><StatusBadge label={t.pendingApproval} tone="warning" /></p>
         <hr />
         {receipt.lines.map((line) => <div key={line.productId} className="hb-receipt-line"><span>{line.name} × {line.qty}</span><span>{money(line.price * line.qty)}</span></div>)}
         <hr />
@@ -834,7 +785,7 @@ export default function Dashboard() {
       <div className="hb-layout"><aside ref={sidebarRef} id="hb-sidebar" className={`hb-sidebar ${mobileOpen ? 'hb-sidebar-open' : ''}`} aria-label="Navigasi dashboard" inert={modal ? true : undefined}><div className="hb-sidebar-head d-md-none"><strong>Menu dashboard</strong><button className="hb-icon-button" type="button" aria-label="Tutup navigasi" onClick={() => setMobileOpen(false)}><i className="bi bi-x-lg" aria-hidden="true" /></button></div><nav>{visibleNav.map((item) => <button key={item.id} type="button" className={`hb-nav-item ${page === item.id ? 'hb-nav-active' : ''}`} aria-current={page === item.id ? 'page' : undefined} onClick={() => navigate(item.id)}><i className={`bi bi-${item.icon}`} aria-hidden="true" /><span>{t.nav[item.labelKey]}</span></button>)}</nav><div className="hb-sidebar-foot">{isOrderPage && <p>{t.sidebarB2B}</p>}<p>{t.savedLocal}</p><Link to="/">{t.backToShop}</Link></div></aside>
         <main ref={mainRef} className="hb-main" tabIndex={-1} inert={mobileOpen ? true : undefined}><div className="hb-page-head"><div><p className="hb-overline">{pageOverline}</p><h1>{isOrderPage ? t.nav.order : activeLabel}</h1><p className="hb-muted mb-0">{pageSubtitle}</p></div>{isOrderPage && <button className="btn btn-outline-dark" onClick={resetPosTransaction}>{t.newTransaction}</button>}</div>
           {storageError && <div className="alert alert-danger" role="alert">{storageError}</div>}
-          {page === 'ringkasan' && <><section aria-label="Ringkasan" className="hb-summary">{scopedRows.length || scopedActivities.length || scopedRequests.length ? <div className="hb-metrics"><div><span>Total stok tercatat</span><strong>{scopedRows.length ? `${number.format(sum(scopedRows, 'physical'))} botol` : 'Belum dicatat'}</strong></div><div><span>Terjual bulan ini</span><strong>{monthlyReports.length ? `${number.format(sum(monthlyReports, 'quantity'))} botol` : 'Belum dilaporkan'}</strong></div><div><span>Mendekati kedaluwarsa</span><strong>{scopedRows.length ? `${number.format(expiring.length)} batch` : 'Belum dicatat'}</strong></div><div><span>Restok menunggu</span><strong>{scopedRequests.length ? `${number.format(pendingRequests.length)} permintaan` : 'Belum diajukan'}</strong></div></div> : <EmptyState title="Belum ada data" detail="Data akan terisi dari alur pemesanan dan laporan." />}</section><div className="hb-overview-grid"><TrendChart activities={scopedActivities} range={range} setRange={setRange} emptyTitle="Belum ada laporan" emptyDetail="Grafik akan tersedia setelah laporan tercatat." /><section className="hb-panel"><Heading title="Perlu ditindaklanjuti" action={isAdmin && <button className="btn btn-outline-dark" onClick={() => openModal('settings', { minStock: data.settings.minStock ?? '', expiryDays: data.settings.expiryDays })}>Atur batas</button>} />{alerts.length ? <div className="hb-attention">{alerts.map((alert) => <button key={alert.label} onClick={() => navigate(alert.target)}><strong>{alert.label}</strong><span>{alert.detail}</span></button>)}</div> : <p className="hb-muted mb-0">Belum ada peringatan.</p>}</section></div>{inventory(true)}</>}
+          {page === 'ringkasan' && <><section aria-label="Ringkasan" className="hb-summary">{scopedRows.length || scopedActivities.length || scopedRequests.length ? <div className="hb-metrics"><div><span>Total stok tercatat</span><strong>{scopedRows.length ? `${number.format(sum(scopedRows, 'physical'))} botol` : 'Belum dicatat'}</strong></div><div><span>Terjual bulan ini</span><strong>{monthlyReports.length ? `${number.format(sum(monthlyReports, 'quantity'))} botol` : 'Belum dilaporkan'}</strong></div><div><span>Mendekati kedaluwarsa</span><strong>{scopedRows.length ? `${number.format(expiring.length)} batch` : 'Belum dicatat'}</strong></div><div><span>Restok menunggu</span><strong>{scopedRequests.length ? `${number.format(pendingRequests.length)} permintaan` : 'Belum diajukan'}</strong></div></div> : <EmptyState title="Belum ada data" detail="Data akan terisi dari alur pemesanan dan laporan." />}</section><div className="hb-overview-grid"><TrendChart activities={scopedActivities} range={range} setRange={setRange} emptyTitle="Belum ada laporan" emptyDetail="Grafik akan tersedia setelah laporan tercatat." /><section className="hb-panel"><SectionHeading title="Perlu ditindaklanjuti" action={isAdmin && <button className="btn btn-outline-dark" onClick={() => openModal('settings', { minStock: data.settings.minStock ?? '', expiryDays: data.settings.expiryDays })}>Atur batas</button>} />{alerts.length ? <div className="hb-attention">{alerts.map((alert) => <button key={alert.label} onClick={() => navigate(alert.target)}><strong>{alert.label}</strong><span>{alert.detail}</span></button>)}</div> : <p className="hb-muted mb-0">Belum ada peringatan.</p>}</section></div>{inventory(true)}</>}
           {page === 'stok' && <>{inventory()}</>}
           {page === 'restok' && restock()}
           {page === 'produksi' && isAdmin && production()}

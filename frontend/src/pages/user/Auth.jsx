@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, setSession } from './dashboardApi';
+import { api, setSession } from '../../services/dashboardApi';
 
 const inputClass = 'w-full bg-[#111] border border-white/10 rounded-none px-4 py-3.5 text-sm text-stone-200 placeholder:text-stone-600 focus:outline-none focus:border-amber-500/60 transition-colors';
 

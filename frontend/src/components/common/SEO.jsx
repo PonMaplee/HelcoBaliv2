@@ -11,7 +11,7 @@
  * @param {string} [image]      — OG image override
  */
 import { Helmet } from 'react-helmet-async';
-import { SOCIAL_LINKS } from '../config/social';
+import { SOCIAL_LINKS } from '../../data/socialData';
 
 /** Production base URL (used for canonical links & OG tags). */
 const BASE_URL = 'https://helcobali.vercel.app';
