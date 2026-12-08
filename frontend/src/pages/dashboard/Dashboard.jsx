@@ -143,6 +143,8 @@ export default function Dashboard() {
         const { paymentStatus } = await api.paymentStatus(receipt.id);
         if (['held', 'released'].includes(paymentStatus)) {
           setLastReceipt(receipt);
+          // openModal is a hoisted function declaration defined below; only called after await.
+          // eslint-disable-next-line react-hooks/immutability
           openModal('struk', { receipt });
           return;
         }
@@ -315,7 +317,6 @@ export default function Dashboard() {
     const sampleFallback = POS_SAMPLE_PRODUCTS[index % POS_SAMPLE_PRODUCTS.length];
     return { ...item, price: item.price ?? sampleFallback.price, stock: item.stock ?? 0, shortId: index + 1, sample: !!item.fallbackStock };
   });
-  const realStockOf = (productId) => realStockFor(data.rows, productId, selectedStore);
   const posQueryNorm = posQuery.toLocaleLowerCase('id-ID').trim();
   const useServerPos = Boolean(posQueryNorm) && serverPosQuery === posQueryNorm && serverPosIds instanceof Set;
   const posList = !posQueryNorm ? posBaseCatalog : posBaseCatalog.filter((item) => (
@@ -366,7 +367,7 @@ export default function Dashboard() {
       const payment = await api.payRequest(request.id).catch(() => null);
       if (payment?.redirectUrl) {
         try { sessionStorage.setItem(PENDING_RECEIPT_KEY, JSON.stringify(receipt)); } catch { /* mode privat */ }
-        window.location.href = payment.redirectUrl;
+        window.location.assign(payment.redirectUrl);
         return;
       }
       openModal('struk', { receipt });
@@ -455,7 +456,7 @@ export default function Dashboard() {
   async function payOrder(request) {
     try {
       const res = await api.payRequest(request.id);
-      if (res.redirectUrl) { window.location.href = res.redirectUrl; return; }
+      if (res.redirectUrl) { window.location.assign(res.redirectUrl); return; }
       if (res.paymentStatus === 'held') { window.location.reload(); return; }
       setNotice('Pembayaran belum selesai.');
     } catch (err) { setNotice(err.message); }
