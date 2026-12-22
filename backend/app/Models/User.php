@@ -12,6 +12,7 @@ use MongoDB\Laravel\Auth\User as MongoAuthenticatable;
 
 #[Fillable(['name', 'email', 'password', 'role', 'storeId'])]
 #[Hidden(['password', 'remember_token'])]
+// [TAG: MODEL_USER]
 class User extends MongoAuthenticatable
 {
     protected $collection = 'users';

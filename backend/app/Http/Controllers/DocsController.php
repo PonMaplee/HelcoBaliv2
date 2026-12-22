@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
  * The YAML also lives in public/ so a static file server can deliver it.
  * This controller is what PHPUnit and hosts that route every path through index.php use.
  */
+// [TAG: DOCS_CONTROLLER]
 class DocsController extends Controller
 {
     public function ui()

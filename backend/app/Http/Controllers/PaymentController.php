@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
  */
 class PaymentController extends Controller
 {
+    // [TAG: PAY_CHARGE]
     public function charge(Request $request, $id)
     {
         $order = RestockRequest::find($id);
@@ -60,6 +61,7 @@ class PaymentController extends Controller
     /**
      * Baca status terbaru dari Midtrans (juga jadi fallback saat webhook tidak sampai).
      */
+    // [TAG: PAY_STATUS]
     public function status(Request $request, $id)
     {
         $order = RestockRequest::find($id);
@@ -79,6 +81,7 @@ class PaymentController extends Controller
     /**
      * Webhook Midtrans. Publik, jadi signature wajib valid.
      */
+    // [TAG: PAY_NOTIFICATION]
     public function notification(Request $request)
     {
         $data = $request->all();
@@ -105,6 +108,7 @@ class PaymentController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    // [TAG: PAY_SYNC]
     private function sync(RestockRequest $order): void
     {
         $status = Midtrans::status($order->paymentOrderId ?: ($order->receiptId ?: (string) $order->id));
@@ -113,6 +117,7 @@ class PaymentController extends Controller
         }
     }
 
+    // [TAG: PAY_APPLY]
     private function apply(RestockRequest $order, string $status, ?string $transactionId, ?string $paymentType = null): void
     {
         if (in_array($order->paymentStatus, ['released', 'refunded'], true)) {
@@ -142,6 +147,7 @@ class PaymentController extends Controller
         $order->save();
     }
 
+    // [TAG: PAY_CAN_PAY]
     private function canPay($user, RestockRequest $order): bool
     {
         return $user->role === 'admin' || (string) $user->storeId === (string) $order->storeId;

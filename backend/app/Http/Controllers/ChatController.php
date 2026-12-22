@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
  */
 class ChatController extends Controller
 {
+    // [TAG: CHAT_THREADS]
     public function threads(Request $request)
     {
         $user = $request->user();
@@ -55,6 +56,7 @@ class ChatController extends Controller
         ]);
     }
 
+    // [TAG: CHAT_MESSAGES]
     public function messages(Request $request, $storeId)
     {
         $user = $request->user();
@@ -80,6 +82,7 @@ class ChatController extends Controller
         ]);
     }
 
+    // [TAG: CHAT_SEND]
     public function send(Request $request, $storeId)
     {
         $user = $request->user();

@@ -29,6 +29,7 @@ class DashboardController extends Controller
 
     // ───────────────────────── Auth ─────────────────────────
 
+    // [TAG: AUTH_REGISTER]
     public function register(Request $request)
     {
         $data = $request->validate([
@@ -69,6 +70,7 @@ class DashboardController extends Controller
         ], 201);
     }
 
+    // [TAG: AUTH_LOGIN]
     public function login(Request $request)
     {
         $data = $request->validate([
@@ -87,6 +89,7 @@ class DashboardController extends Controller
         ]);
     }
 
+    // [TAG: AUTH_ME]
     public function me(Request $request)
     {
         $user = $request->user();
@@ -95,6 +98,7 @@ class DashboardController extends Controller
         return response()->json(['user' => $user, 'store' => $store]);
     }
 
+    // [TAG: DASHBOARD_SNAPSHOT]
     public function snapshot(Request $request)
     {
         $this->ensureSeeded();
@@ -122,6 +126,7 @@ class DashboardController extends Controller
 
     // ───────────────────────── Katalog produk ─────────────────────────
 
+    // [TAG: PRODUCT_LIST]
     public function products(Request $request)
     {
         $this->ensureSeeded();
@@ -132,6 +137,7 @@ class DashboardController extends Controller
         return ApiQuery::paginate($query, $request);
     }
 
+    // [TAG: PRODUCT_CREATE]
     public function storeProduct(Request $request)
     {
         $this->adminOnly($request);
@@ -156,6 +162,7 @@ class DashboardController extends Controller
         return response()->json(['products' => CatalogProduct::orderBy('name')->get()], 201);
     }
 
+    // [TAG: PRODUCT_UPDATE]
     public function updateProduct(Request $request, $id)
     {
         $this->adminOnly($request);
@@ -187,6 +194,7 @@ class DashboardController extends Controller
         return response()->json(['products' => CatalogProduct::orderBy('name')->get()]);
     }
 
+    // [TAG: PRODUCT_DELETE]
     public function deleteProduct(Request $request, $id)
     {
         $this->adminOnly($request);
@@ -201,6 +209,7 @@ class DashboardController extends Controller
         return response()->json(['products' => CatalogProduct::orderBy('name')->get()]);
     }
 
+    // [TAG: PRODUCT_SEED]
     public function seedCatalog(Request $request)
     {
         $this->adminOnly($request);
@@ -211,6 +220,7 @@ class DashboardController extends Controller
 
     // ───────────────────────── Gerai ─────────────────────────
 
+    // [TAG: STORE_LIST]
     public function stores(Request $request)
     {
         $user = $request->user();
@@ -224,6 +234,7 @@ class DashboardController extends Controller
         return ApiQuery::paginate($query, $request);
     }
 
+    // [TAG: STORE_APPROVE]
     public function approveStore(Request $request, $id)
     {
         $this->adminOnly($request);
@@ -232,6 +243,7 @@ class DashboardController extends Controller
         return response()->json(['stores' => Store::orderBy('name')->get()]);
     }
 
+    // [TAG: STORE_REJECT]
     public function rejectStore(Request $request, $id)
     {
         $this->adminOnly($request);
@@ -242,6 +254,7 @@ class DashboardController extends Controller
 
     // ───────────────────────── Stok ─────────────────────────
 
+    // [TAG: STOCK_LIST]
     public function rows(Request $request)
     {
         $query = $this->rowQuery($request);
@@ -251,6 +264,7 @@ class DashboardController extends Controller
         return ApiQuery::paginate($query, $request);
     }
 
+    // [TAG: STOCK_CREATE]
     public function storeRow(Request $request)
     {
         $this->adminOnly($request);
@@ -285,6 +299,7 @@ class DashboardController extends Controller
 
     // ───────────────────────── Pesanan (restok / POS) ─────────────────────────
 
+    // [TAG: ORDER_LIST]
     public function requests(Request $request)
     {
         $query = $this->requestQuery($request);
@@ -297,6 +312,7 @@ class DashboardController extends Controller
         return ApiQuery::paginate($query, $request);
     }
 
+    // [TAG: ORDER_CREATE]
     public function storeRequest(Request $request)
     {
         $user = $request->user();
@@ -348,6 +364,7 @@ class DashboardController extends Controller
         return response()->json(['requests' => $this->scopedRequests($request)], 201);
     }
 
+    // [TAG: ORDER_REJECT]
     public function rejectRequest(Request $request, $id)
     {
         $this->adminOnly($request);
@@ -369,6 +386,7 @@ class DashboardController extends Controller
         return response()->json(['requests' => $this->scopedRequests($request)]);
     }
 
+    // [TAG: ORDER_APPROVE]
     public function approveRequest(Request $request, $id)
     {
         $this->adminOnly($request);
@@ -413,6 +431,7 @@ class DashboardController extends Controller
         ]);
     }
 
+    // [TAG: ORDER_SHIP]
     public function shipRequest(Request $request, $id)
     {
         $this->adminOnly($request);
@@ -466,6 +485,7 @@ class DashboardController extends Controller
         ]);
     }
 
+    // [TAG: ORDER_RECEIVE]
     public function receiveRequest(Request $request, $id)
     {
         $user = $request->user();
@@ -546,6 +566,7 @@ class DashboardController extends Controller
 
     // ───────────────────────── Produksi ─────────────────────────
 
+    // [TAG: PRODUCTION_LIST]
     public function production(Request $request)
     {
         if ($request->user()->role !== 'admin') {
@@ -562,6 +583,7 @@ class DashboardController extends Controller
         return ApiQuery::paginate($query, $request);
     }
 
+    // [TAG: PRODUCTION_CREATE]
     public function storeProduction(Request $request)
     {
         $this->adminOnly($request);
@@ -591,6 +613,7 @@ class DashboardController extends Controller
         return response()->json(['production' => $this->scopedProduction($request)], 201);
     }
 
+    // [TAG: PRODUCTION_READY]
     public function markReady(Request $request, $id)
     {
         $this->adminOnly($request);
@@ -601,6 +624,7 @@ class DashboardController extends Controller
 
     // ───────────────────────── Shift ─────────────────────────
 
+    // [TAG: SHIFT_LIST]
     public function shifts(Request $request)
     {
         $query = $this->shiftQuery($request);
@@ -610,6 +634,7 @@ class DashboardController extends Controller
         return ApiQuery::paginate($query, $request);
     }
 
+    // [TAG: SHIFT_CREATE]
     public function storeShift(Request $request)
     {
         $user = $request->user();
@@ -652,6 +677,7 @@ class DashboardController extends Controller
         ], 201);
     }
 
+    // [TAG: SHIFT_REVISE]
     public function reviseShift(Request $request, $id)
     {
         $user = $request->user();
@@ -727,6 +753,7 @@ class DashboardController extends Controller
 
     // ───────────────────────── Aktivitas & pengaturan ─────────────────────────
 
+    // [TAG: ACTIVITY_LIST]
     public function activities(Request $request)
     {
         $query = $this->activityQuery($request);
@@ -739,11 +766,13 @@ class DashboardController extends Controller
         return ApiQuery::paginate($query, $request);
     }
 
+    // [TAG: SETTINGS_GET]
     public function settings(Request $request)
     {
         return response()->json($this->getSettings());
     }
 
+    // [TAG: SETTINGS_UPDATE]
     public function updateSettings(Request $request)
     {
         $this->adminOnly($request);

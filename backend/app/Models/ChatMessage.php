@@ -8,6 +8,7 @@ use MongoDB\Laravel\Eloquent\Model;
  * Pesan chat antara staf gerai dan admin. Satu thread = satu storeId.
  * fromRole ('admin' | 'staff') + read menentukan arah & status baca.
  */
+// [TAG: MODEL_CHAT_MESSAGE]
 class ChatMessage extends Model
 {
     protected $collection = 'chat_messages';

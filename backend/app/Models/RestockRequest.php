@@ -7,6 +7,7 @@ use MongoDB\Laravel\Eloquent\Model;
 /**
  * Pesanan restok dari gerai (POS / Pesan Stok). Berisi lines + status alur.
  */
+// [TAG: MODEL_RESTOCK_REQUEST]
 class RestockRequest extends Model
 {
     protected $collection = 'restock_requests';
